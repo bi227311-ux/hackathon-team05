@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>서번 점검길잡이 — 공조기 고장 증상별 점검 순서 안내</title>
+<meta name="description" content="안전 확인 → 제품 선택 → 고장 증상 선택 순서로 묻고, 단계별 점검과 A/S 요청문을 안내하는 챗봇 시제품입니다.">
+<style>
+  :root{
+    --bg:#f4f6f8; --card:#ffffff; --ink:#1c2430; --sub:#5b6675; --line:#dde2e8;
+    --brand:#0f5c8c; --brand-weak:#e6f0f7;
+    --ok:#1d7a46; --ok-weak:#e7f5ec;
+    --bad:#b3261e; --bad-weak:#fdecea;
+    --warn:#8a5a00; --warn-weak:#fff4dc;
+    --unk:#5b6675; --unk-weak:#eef0f3;
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
+    background:var(--bg); color:var(--ink); line-height:1.6; font-size:16px;
+    word-break:keep-all; overflow-wrap:anywhere;
+  }
+  .wrap{max-width:760px; margin:0 auto; padding:0 16px}
+
+  /* 머리글 */
+  header{background:var(--brand); color:#fff; padding:10px 0; position:sticky; top:0; z-index:5}
+  .brand{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+  .brand h1{font-size:1.15rem; margin:0; letter-spacing:-.01em}
+  .badge{font-size:.72rem; background:rgba(255,255,255,.18); padding:2px 8px; border-radius:99px}
+  .head-btns{margin-left:auto; display:flex; gap:6px}
+  .hbtn{font:inherit; font-size:.85rem; font-weight:700; min-height:40px; padding:6px 12px; border-radius:10px; border:1px solid rgba(255,255,255,.5); background:rgba(255,255,255,.12); color:#fff; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center}
+  .hbtn.fire{background:#fff; color:var(--bad); border-color:#fff}
+
+  /* 대화 */
+  main{padding:14px 0 120px}
+  .row{display:flex; gap:8px; margin:12px 0; align-items:flex-start; scroll-margin-top:72px; scroll-margin-bottom:90px}
+  .row.me{justify-content:flex-end}
+  .av{width:34px; height:34px; border-radius:50%; background:var(--brand); color:#fff; display:flex; align-items:center; justify-content:center; flex:none; font-size:1.05rem}
+  .row.bot .bub{background:var(--card); border:1px solid var(--line); border-radius:4px var(--radius) var(--radius) var(--radius); padding:12px 14px; max-width:calc(100% - 42px); min-width:0}
+  .row.bot .bub.wide{flex:1 1 auto}
+  .row.me .bub{background:var(--brand); color:#fff; border-radius:var(--radius) 4px var(--radius) var(--radius); padding:9px 14px; max-width:82%; font-weight:600}
+  .bub h3{font-size:1.02rem; margin:0 0 4px}
+  .bub p{margin:0 0 6px}
+  .bub p:last-child{margin-bottom:0}
+  .hint{color:var(--sub); font-size:.86rem; margin:2px 0 8px}
+  .step-no{font-size:.8rem; color:var(--sub); font-weight:700}
+
+  /* 체크리스트 */
+  .ck{display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:2px solid var(--line); border-radius:12px; margin:8px 0; cursor:pointer; min-height:48px; background:#fff}
+  .ck input{width:22px; height:22px; margin:2px 0 0; flex:none; accent-color:var(--ok); cursor:pointer}
+  .ck.on{border-color:var(--ok); background:var(--ok-weak)}
+  .ck-count{font-size:.85rem; color:var(--sub); margin:4px 0 8px; font-weight:700}
+
+  /* 버튼 */
+  .grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:6px}
+  .opt{
+    border:2px solid var(--line); background:#fff; border-radius:12px; padding:12px 8px;
+    font:inherit; font-size:.95rem; cursor:pointer; text-align:center; color:var(--ink);
+    min-height:84px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+  }
+  .opt .ic{font-size:1.5rem; line-height:1}
+  .opt b{font-weight:700}
+  .opt small{font-size:.78rem; color:var(--sub); line-height:1.35}
+  .opt[aria-pressed="true"]{border-color:var(--brand); background:var(--brand-weak)}
+  .chips{display:flex; flex-wrap:wrap; gap:8px; margin-top:6px}
+  .chip{font:inherit; font-size:.92rem; padding:8px 14px; min-height:44px; border-radius:99px; border:2px solid var(--line); background:#fff; color:var(--ink); cursor:pointer}
+  .chip[aria-pressed="true"]{border-color:var(--brand); background:var(--brand-weak); color:var(--brand); font-weight:700}
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:6px;
+    font:inherit; font-weight:700; border-radius:12px; padding:12px 18px; cursor:pointer;
+    border:2px solid transparent; min-height:48px; text-decoration:none;
+  }
+  .btn-primary{background:var(--brand); color:#fff; width:100%; font-size:1.02rem}
+  .btn-primary:disabled{background:#9fb4c3; cursor:not-allowed}
+  .btn-ghost{background:#fff; color:var(--brand); border-color:var(--brand)}
+  .btn-fire{background:var(--bad); color:#fff; border-color:var(--bad); width:100%; margin:0 0 12px; font-size:1.02rem}
+  .btn-all{background:#fff; color:var(--ok); border-color:var(--ok); width:100%; margin:2px 0 4px}
+  .btn-all[aria-pressed="true"]{background:var(--ok-weak)}
+  .btn-as{width:100%; font-size:1.05rem; margin-top:4px}
+  .as-steps{margin:8px 0 10px; padding-left:22px; font-size:.9rem}
+  .as-steps li{margin:2px 0}
+  .as-done{margin-top:8px; font-weight:700; color:var(--ok); background:var(--ok-weak); border-radius:10px; padding:8px 12px; font-size:.9rem}
+  .as-done a{color:var(--ok)}
+  .btn-back{background:#fff; color:var(--sub); border-color:var(--line); width:100%; margin-top:10px; font-weight:600}
+  .answers{display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:12px}
+  .ans{font:inherit; font-weight:700; border-radius:10px; padding:10px 6px; min-height:48px; cursor:pointer; border:2px solid}
+  .ans.ok{background:var(--ok-weak); color:var(--ok); border-color:var(--ok)}
+  .ans.bad{background:var(--bad-weak); color:var(--bad); border-color:var(--bad)}
+  .ans.unk{background:var(--unk-weak); color:var(--unk); border-color:#c6ccd4; font-weight:600}
+  .locked button:disabled,.locked input:disabled{cursor:default}
+  .locked button:disabled:not([aria-pressed="true"]){opacity:.45}
+  .locked .ck{cursor:default}
+
+  /* 점검 단계 */
+  .step-head{display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px}
+  .stage{font-size:.75rem; padding:2px 8px; border-radius:99px; background:var(--unk-weak); color:var(--sub); font-weight:700}
+  .stage.s1{background:var(--bad-weak); color:var(--bad)}
+  .stage.s2{background:var(--brand-weak); color:var(--brand)}
+  .stage.s3{background:var(--warn-weak); color:var(--warn)}
+  dl{margin:6px 0 0}
+  dt{font-weight:700; font-size:.84rem; color:var(--sub); margin-top:6px}
+  dd{margin:0}
+  .pro{display:inline-block; font-size:.8rem; background:var(--bad); color:#fff; padding:1px 8px; border-radius:6px; font-weight:700}
+  .progress{height:6px; background:var(--line); border-radius:99px; overflow:hidden; margin:4px 0 8px}
+  .progress > div{height:100%; background:var(--brand)}
+
+  /* 결과 */
+  .stopbox{background:var(--bad); color:#fff; border-radius:12px; padding:12px 14px}
+  .verdict{border-radius:12px; padding:12px 14px; border:2px solid; margin-bottom:8px}
+  .verdict.call{background:var(--bad-weak); border-color:var(--bad)}
+  .verdict.self{background:var(--warn-weak); border-color:#d9a640}
+  .verdict.none{background:var(--ok-weak); border-color:var(--ok)}
+  .cause{border-left:4px solid var(--brand); padding:8px 12px; margin:10px 0; background:#fafbfc; border-radius:0 10px 10px 0}
+  .cause .why{font-size:.86rem; color:var(--sub)}
+  .who{font-size:.76rem; font-weight:700; padding:2px 8px; border-radius:6px; margin-left:6px; white-space:nowrap}
+  .who.self{background:var(--ok-weak); color:var(--ok)}
+  .who.call{background:var(--bad-weak); color:var(--bad)}
+  .who.check{background:var(--brand-weak); color:var(--brand)}
+  .cols{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  .cols ul{margin:4px 0 0; padding-left:18px}
+  .colbox{border-radius:12px; padding:10px 12px}
+  .colbox.self{background:var(--ok-weak)}
+  .colbox.call{background:var(--bad-weak)}
+  textarea{width:100%; font:inherit; font-size:.9rem; line-height:1.55; min-height:280px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; color:var(--ink)}
+  .row-btns{display:flex; gap:10px; flex-wrap:wrap; margin-top:10px}
+  .row-btns .btn{flex:1 1 160px}
+
+  /* 화재 */
+  .fire{background:#7f1d1d; color:#fff; border-radius:12px; padding:12px 14px}
+  .fire h3{color:#fff}
+  .fire ol{margin:6px 0 10px; padding-left:20px}
+  .fire li{margin:2px 0}
+  .btn-119{display:flex; width:100%; background:#fff; color:#b3261e; font-size:1.2rem; border-color:#fff}
+  .fire .small{font-size:.85rem; opacity:.9; margin:6px 0 0}
+
+  /* 입력창 */
+  .composer{position:fixed; left:0; right:0; bottom:0; background:rgba(244,246,248,.96); border-top:1px solid var(--line); padding:10px 0; z-index:5}
+  .composer form{display:flex; gap:8px}
+  .composer input{flex:1; min-width:0; font:inherit; padding:10px 12px; min-height:48px; border:1px solid var(--line); border-radius:12px; background:#fff; color:var(--ink)}
+  .composer button{width:auto; flex:none; min-width:84px}
+  input:focus,textarea:focus,button:focus-visible{outline:3px solid #8cc2e6; outline-offset:1px}
+
+  .toast{position:fixed; left:50%; bottom:86px; transform:translateX(-50%); background:#1c2430; color:#fff; padding:10px 16px; border-radius:10px; font-size:.9rem; opacity:0; pointer-events:none; transition:opacity .2s; z-index:9}
+  .toast.show{opacity:1}
+  footer{font-size:.8rem; color:var(--sub); padding:4px 0 0}
+  footer p{margin:4px 0}
+  @media (max-width:560px){
+    body{font-size:15px}
+    .cols{grid-template-columns:1fr}
+    .brand h1{font-size:1.05rem}
+    .badge{display:none}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap brand">
+    <h1>🧭 서번 점검길잡이</h1>
+    <span class="badge">챗봇 시제품 v0.5</span>
+    <div class="head-btns">
+      <a class="hbtn fire" href="tel:119" aria-label="119 신고">📞 119</a>
+      <button class="hbtn" id="restartTop" type="button">↺ 처음부터</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="chat" aria-live="polite"></div>
+  <footer>
+    <p>⚠️ 모든 기준값은 <b>제조사 설명서가 우선</b>합니다. 이 챗봇은 점검 순서를 돕는 도구이며 진단을 대신하지 않습니다.</p>
+    <p>점검 순서·원인 대응표는 냉동공조 교과 원리와 일반적인 현장 관행으로 만든 <b>가설</b>입니다. ㈜서번 취급설명서와 A/S 이력으로 검증할 예정입니다.</p>
+    <p>입력한 내용은 이 화면에만 있고 어디에도 전송·저장되지 않습니다. · 2026 NI2.0 AID 해커톤 5팀 냉동냥이 · ㈜서번 <a href="http://seobun.co.kr" target="_blank" rel="noopener">seobun.co.kr</a></p>
+  </footer>
+</main>
+
+<div class="composer">
+  <form class="wrap" id="composer" autocomplete="off">
+    <input id="msg" type="text" placeholder="버튼을 누르거나, 여기에 말로 적어 주세요" aria-label="메시지 입력">
+    <button class="btn btn-primary" type="submit">보내기</button>
+  </form>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* =========================================================
+   1) 데이터 — 점검 순서·원인은 가설 (㈜서번 설명서·A/S 이력으로 검증 예정)
+   stage: 1=안전·기본 확인, 2=눈으로 보는 점검, 3=느낌·상황 확인
+   only: 이 단계를 보여 줄 제품 (없으면 모든 제품)
+   ========================================================= */
+const SAFETY_START = [
+  "<b>타는 냄새·연기·스파크(불꽃)</b>가 없습니다. (있으면 맨 위 빨간 버튼을 누르세요)",
+  "장비 안을 보기 전에 <b>운전을 멈추고 전원을 차단</b>하겠습니다. 차단기에 '점검 중' 표시를 붙여 다른 사람이 켜지 않게 하겠습니다.",
+  "팬이 <b>완전히 멈춘 것을 확인</b>한 뒤 점검문을 열고, 회전체(팬·벨트)에 손이나 공구를 넣지 않겠습니다.",
+  "<b>젖은 손으로</b> 스위치·조작반을 만지지 않겠습니다.",
+  "<span class='pro'>자격자 전용</span> 작업(전기 배선, 벨트 조정, 배관 분해, 냉매 작업)은 직접 하지 않겠습니다."
+];
+
+const PRODUCTS = {
+  ahu:   {name:"공기조화기(AHU)", icon:"🏭", desc:"건물에 바람을 보내 온도·습도를 맞추는 큰 공조기",
+          symptoms:["weak","temp","noise","leak","smell","stop"], keywords:["공조기","공기조화","ahu","에어핸들"]},
+  erv:   {name:"배기열 회수 열교환기", icon:"🔄", desc:"버리는 공기의 열을 들어오는 공기에 옮기는 환기 장치",
+          symptoms:["weak","recover","noise","leak","smell","stop"], keywords:["열교환","전열","환기","회수","erv","hrv"]},
+  clean: {name:"클린룸 / 정밀공조", icon:"🧪", desc:"먼지·온도·습도를 좁은 범위로 지키는 공조",
+          symptoms:["tempHum","pressure","weak","noise","leak","stop"], keywords:["클린룸","정밀","항온항습","청정"],
+          safety:["클린룸 <b>출입 절차(방진복·에어샤워)</b>를 지킵니다. 생산 중이면 담당자 허락을 받은 뒤 점검합니다."]},
+  circ:  {name:"공기순환기", icon:"🌀", desc:"실내 공기를 섞어 위아래 온도 차이를 줄이는 팬",
+          symptoms:["weak","noise","stop","smell"], keywords:["순환","서큘","실링팬"]},
+  axial: {name:"축류 / 제연송풍기", icon:"🌬️", desc:"많은 바람을 보내는 팬. 제연송풍기는 화재 때 연기를 빼는 소방설비",
+          symptoms:["noise","stop","weak","smell"], keywords:["축류","제연","송풍기","배연","팬"],
+          safety:["제연송풍기는 <b>화재 때 연기를 빼내는 소방설비</b>입니다. 끄거나 전원을 잠그기 전에 <b>소방안전관리자에게 먼저 알립니다</b>.",
+                  "날개가 드러난 팬은 전원을 꺼도 <b>바람에 돌 수 있습니다</b>. 날개가 멈춘 것을 확인한 뒤 가까이 갑니다."]},
+  unknown:{name:"잘 모르겠어요", icon:"❓", desc:"명판을 못 찾았을 때 — 공기조화기 기준으로 안내",
+          symptoms:["weak","temp","noise","leak","smell","stop"], keywords:["모르","몰라"]}
+};
+
+const CAUSES = {
+  setting:   {name:"설정·운전 스케줄 변경", who:"self", fix:"조작반 설정(풍량 단계·모드·설정온도·스케줄)을 원래 값으로 되돌립니다."},
+  blocked:   {name:"급기구·환기구 막힘 또는 댐퍼 닫힘", who:"self", fix:"취출구 앞 장애물을 치웁니다. 덕트 안 댐퍼 조작은 A/S에 맡깁니다."},
+  filter:    {name:"필터 막힘(오염)", who:"self", fix:"전원 차단 후 설명서 절차대로 필터를 청소하거나 교체합니다."},
+  belt:      {name:"팬 벨트 미끄러짐·마모·끊어짐", who:"call", fix:"벨트 교체·장력 조정은 A/S 기사가 합니다."},
+  coilDirty: {name:"코일 오염 또는 결빙", who:"call", fix:"코일 세척·해빙은 전문 업체가 합니다."},
+  heatSrc:   {name:"열원 설비(칠러·보일러) 정지 또는 냉·온수 공급 문제", who:"check", fix:"열원 설비 담당자에게 운전 상태를 확인합니다."},
+  valve:     {name:"냉·온수 밸브 구동기 고장", who:"call", fix:"밸브 구동기 점검은 A/S 기사가 합니다."},
+  flow:      {name:"냉·온수 유량 부족(스트레이너 막힘 등)", who:"call", fix:"배관 스트레이너 청소·유량 점검은 A/S 기사가 합니다."},
+  lowAir:    {name:"풍량 부족이 함께 있음", who:"check", fix:"'바람이 약함' 점검도 이어서 해 보세요."},
+  bearing:   {name:"베어링 마모·팬 불균형", who:"call", fix:"즉시 운전을 멈추고 A/S를 요청합니다. 계속 돌리면 축·팬이 크게 망가질 수 있습니다."},
+  loose:     {name:"패널·점검문 나사 풀림", who:"self", fix:"운전 정지 후 풀린 나사를 조입니다."},
+  isolator:  {name:"방진 스프링·고무 손상", who:"call", fix:"방진장치 교체는 A/S 기사가 합니다."},
+  blade:     {name:"팬 날개 오염·이물질·변형", who:"call", fix:"전원 차단 후 먼지·이물질은 치울 수 있지만, 휘거나 깨진 날개는 A/S 기사가 교체합니다."},
+  elecWater: {name:"전기부품 쪽 누수(감전·합선 위험)", who:"call", fix:"전원을 차단한 채 A/S를 요청합니다."},
+  drainPan:  {name:"드레인판 넘침·오염", who:"self", fix:"전원 차단 후 드레인판의 고인 물과 이물질을 치웁니다."},
+  trap:      {name:"드레인 배관·트랩 막힘 또는 봉수 부족", who:"self", fix:"배수구 막힘을 치우고 트랩에 물을 채웁니다. 배관 분해가 필요하면 A/S에 맡깁니다."},
+  pipeLeak:  {name:"냉·온수 배관·밸브 연결부 누수", who:"call", fix:"배관 누수 수리는 A/S 기사가 합니다."},
+  sweat:     {name:"외부 결로(보온·단열 손상)", who:"call", fix:"보온재·단열 보수가 필요합니다."},
+  burn:      {name:"모터·전선 과열(타는 냄새)", who:"call", fix:"즉시 운전을 멈추고 전원을 차단한 뒤 A/S를 요청합니다."},
+  motorHot:  {name:"모터 과열(과부하·베어링 마찰)", who:"call", fix:"운전을 멈추고 식힌 뒤 A/S를 요청합니다."},
+  mold:      {name:"드레인판·내부 곰팡이(물고임)", who:"self", fix:"드레인판 청소와 배수 확인을 합니다. 내부 살균 세척은 전문 업체에 맡깁니다."},
+  wetFilter: {name:"필터 오염·젖음", who:"self", fix:"필터를 교체하고 젖은 원인(배수 불량 등)을 확인합니다."},
+  outdoor:   {name:"외기 도입구 주변 오염원 유입", who:"check", fix:"건물 관리 담당과 외기 도입구 주변 오염원을 확인합니다."},
+  breaker:   {name:"차단기 동작(누전·과전류 가능성)", who:"call", fix:"차단기를 다시 올리지 말고 A/S를 요청합니다."},
+  remote:    {name:"원격(중앙감시)·타이머 정지 신호", who:"check", fix:"중앙감시실·스케줄 설정을 확인합니다."},
+  fireCtrl:  {name:"소방 수신반 고장·연동 이상", who:"check", fix:"소방안전관리자와 수신반 표시를 확인하고, 소방설비 점검업체·A/S에 알립니다."},
+  protect:   {name:"보호장치 동작(과부하 등)", who:"call", fix:"경보 내용을 기록하고 A/S를 요청합니다. 반복 리셋은 하지 않습니다."},
+  estop:     {name:"비상정지 버튼·점검문 스위치 동작", who:"self", fix:"누가 왜 눌렀는지 확인한 뒤 복귀합니다."},
+  overload:  {name:"모터 과부하(전류 높음)", who:"call", fix:"운전을 멈추고 A/S를 요청합니다."},
+  bypass:    {name:"바이패스(열교환 건너뛰기) 모드", who:"self", fix:"계절에 맞는 운전 모드로 바꿉니다(설정 방법은 설명서 확인)."},
+  fanOne:    {name:"급기·배기 팬 중 한쪽 정지 또는 풍량 불균형", who:"call", fix:"팬·모터 점검과 풍량 균형 조정은 A/S 기사가 합니다."},
+  element:   {name:"열교환 소자 오염", who:"check", fix:"소자 청소 가능 여부를 설명서로 확인합니다. 물 세척이 안 되는 소자도 있습니다."},
+  frost:     {name:"열교환 소자 결빙(겨울철)", who:"call", fix:"결빙 방지 운전 설정·예열 히터 점검은 A/S 기사가 합니다."},
+  load:      {name:"실내 부하 증가(사람·장비·문 열림)", who:"check", fix:"부하가 늘었다면 운전 조건 조정을 A/S와 상의합니다."},
+  humid:     {name:"가습기 급수·동작 이상", who:"call", fix:"가습기 점검은 A/S 기사가 합니다."},
+  sensor:    {name:"온습도 센서 주변 영향·오차", who:"check", fix:"센서 주변 열원을 치우고, 센서 교정은 A/S에 요청합니다."},
+  door:      {name:"출입문·패스박스 열림", who:"self", fix:"문을 닫고 문 닫힘 장치를 확인합니다. 장치 고장은 시설 담당이 수리합니다."},
+  balance:   {name:"급기·배기 풍량 균형 깨짐", who:"call", fix:"풍량 균형(실압) 조정은 A/S 기사가 합니다."},
+  hepa:      {name:"HEPA(고성능) 필터 막힘·누설", who:"call", fix:"HEPA 필터 점검·교체·누설 시험은 전문 업체가 합니다."}
+};
+
+/* 여러 증상에서 같이 쓰는 단계 */
+const ST_LOWAIR = {stage:3, title:"바람 세기도 약한지 확인", how:"바람 나오는 곳에 손을 대 보아 평소보다 바람이 약한지 느껴 봅니다.", why:"풍량이 줄면 공기가 충분히 식거나 데워지지 않은 것처럼 느껴질 수 있습니다.", bad:"바람도 약하다", onBad:{lowAir:3}};
+const ST_FILTER = {stage:2, title:"필터 오염 확인 (전원 차단 후)", how:"점검문을 열고 필터 표면이 먼지로 덮여 회색·검은색이 되었는지 봅니다.", why:"필터에 먼지가 쌓이면 공기가 지나가기 어려워져(압력손실 증가) 풍량이 줄어듭니다.", bad:"먼지가 많이 쌓였다", onBad:{filter:3}};
+const ST_BLADE = {stage:2, title:"팬 날개 확인 (전원 차단·날개 정지 후)", how:"날개에 먼지가 두껍게 붙었거나, 비닐·이물질이 감겼거나, 날개가 휘거나 깨졌는지 봅니다.", why:"날개 모양이 바뀌거나 무게가 한쪽으로 쏠리면 바람이 줄고 떨림(불균형 진동)이 생깁니다.", bad:"오염·이물질·변형이 있다", onBad:{blade:4}, only:["circ","axial"]};
+
+const SYMPTOMS = {
+  weak: {
+    name:"바람이 약함", icon:"💨",
+    keywords:["바람","약","풍량","안 나와","세기","덜 나와"],
+    safety:[],
+    steps:[
+      {stage:1, title:"조작반 설정 확인", how:"풍량 단계·인버터 주파수(속도) 설정이 평소보다 낮게 바뀌지 않았는지 봅니다.", why:"팬 상사 법칙: 풍량은 팬 회전수에 비례합니다. 속도 설정이 낮아지면 바람도 약해집니다.", bad:"설정이 평소보다 낮다", onBad:{setting:3}},
+      {stage:2, title:"급기구·흡입구 막힘 확인", how:"바람 나오는 곳(디퓨저·그릴)과 공기를 빨아들이는 곳 앞에 물건이 막고 있지 않은지 봅니다.", why:"공기 길이 막히면 저항이 커져 같은 팬 속도에서도 풍량이 줄어듭니다.", bad:"막혀 있다", onBad:{blocked:3}},
+      {...ST_FILTER, only:["ahu","erv","clean","unknown"]},
+      {stage:3, title:"마지막 필터 청소 시기 확인", how:"관리 기록이나 담당자에게 필터를 마지막으로 청소·교체한 날짜를 확인합니다.", why:"필터는 쓸수록 먼지가 쌓여 공기가 덜 지나갑니다. 오래 청소하지 않았다면 필터 막힘 가능성이 큽니다.", bad:"3개월이 넘었거나 기록이 없다", onBad:{filter:4}, only:["ahu","erv","clean","unknown"]},
+      {stage:2, title:"열교환 소자 확인 (전원 차단 후)", how:"필터 뒤 벌집·주름 모양 열교환 소자 표면에 먼지가 덮였는지 봅니다.", why:"소자 표면이 막히면 공기가 지나가기 어려워 바람이 줄고 열회수도 나빠집니다.", bad:"먼지가 덮였다", onBad:{element:3}, only:["erv"]},
+      {stage:2, title:"팬 벨트 상태 확인 (전원 차단·잠금 후 눈으로만)", how:"벨트가 처졌거나, 갈라졌거나, 주변에 검은 벨트 가루가 많은지 봅니다. 손으로 당기거나 조정하지 않습니다.", why:"벨트가 미끄러지면 모터는 돌아도 팬이 덜 돌아 풍량이 줄어듭니다.", bad:"처짐·마모·가루가 보인다", onBad:{belt:4}, pro:true, only:["ahu","clean","axial","unknown"]},
+      ST_BLADE,
+      {stage:2, title:"코일 표면 확인", how:"필터 뒤 코일(얇은 금속판이 촘촘한 부분)에 먼지가 덮였거나 성에·얼음이 붙었는지 봅니다.", why:"코일 사이가 막히면 공기 저항이 커져 풍량이 줄고, 열교환도 나빠집니다.", bad:"먼지나 얼음이 있다", onBad:{coilDirty:3}, only:["ahu","clean","unknown"]}
+    ]
+  },
+  temp: {
+    name:"찬바람·더운바람이 안 나옴", icon:"🌡️",
+    keywords:["시원","차갑","춥","덥","더워","따뜻","난방","냉방","온도","미지근","찬바람","더운바람"],
+    safety:["냉·온수 배관과 밸브는 뜨거울 수 있습니다. 맨손으로 잡지 않습니다.","배관 밸브를 임의로 열고 닫지 않습니다. 다른 설비에 영향을 줄 수 있습니다."],
+    steps:[
+      {stage:1, title:"운전 모드·설정온도 확인", how:"조작반이 냉방/난방 중 맞는 모드인지, 설정온도가 너무 높거나 낮지 않은지 봅니다.", why:"모드나 설정온도가 잘못되면 장비가 정상이어도 원하는 바람이 나오지 않습니다.", bad:"모드나 설정이 잘못되어 있다", onBad:{setting:4}},
+      {stage:1, title:"열원 설비 운전 여부 확인", how:"칠러·보일러(냉·온수를 만드는 설비)가 돌고 있는지, 다른 공조기도 같은 증상인지 확인합니다.", why:"공조기는 스스로 열을 만들지 않고, 열원 설비가 보내 준 냉·온수로 공기를 식히거나 데웁니다.", bad:"열원 정지이거나 다른 공조기도 같다", onBad:{heatSrc:4}},
+      {stage:3, title:"바람 온도 손으로 느끼기", how:"바람 나오는 곳에 손바닥을 대 봅니다. 냉방이면 방 공기보다 확실히 시원하고, 난방이면 확실히 따뜻해야 합니다.", why:"열량 공식 Q = m·c·ΔT: 나오는 바람과 방 공기의 온도 차이(ΔT)가 작으면 방을 식히거나 데우는 힘이 약하다는 뜻입니다.", bad:"방 공기와 비슷하게 미지근하다", onBad:{flow:2, valve:2, heatSrc:1}},
+      {stage:2, title:"냉·온수 밸브 구동기 표시 확인", how:"밸브 위 구동기(모터 달린 부분)의 눈금이 조작반의 '열림' 지시와 맞는지 봅니다.", why:"밸브가 열려야 냉·온수가 코일로 흐릅니다. 구동기가 고장 나면 신호를 줘도 밸브가 움직이지 않습니다.", bad:"지시와 눈금이 다르다", onBad:{valve:4}},
+      {stage:3, title:"다른 방·다른 층도 같은지 확인", how:"같은 공조기가 맡은 다른 방이나 다른 층도 덥거나 추운지 물어보거나 가 봅니다.", why:"여러 곳이 함께 그렇다면 공조기나 냉·온수 공급 문제이고, 한 곳만 그렇다면 그 방의 바람 나오는 곳이나 설정 문제일 가능성이 큽니다.", bad:"여러 곳이 같은 증상이다", onBad:{flow:2, heatSrc:2, valve:1}},
+      ST_LOWAIR
+    ]
+  },
+  recover: {
+    name:"열회수가 안 됨 (들어오는 바람이 바깥처럼 차갑거나 더움)", icon:"🔄",
+    keywords:["열회수","회수","바깥","외기","차가운 바람","찬 공기","더운 공기","효율"],
+    safety:[],
+    steps:[
+      {stage:1, title:"운전 모드 확인 (바이패스·일반 환기)", how:"조작반이 '바이패스'(열교환 없이 바로 환기)나 '일반 환기' 모드인지 봅니다.", why:"봄·가을에는 바깥 공기를 그대로 들이려고 열교환을 건너뛰는 바이패스 모드를 씁니다. 이 모드면 열회수가 안 되는 것이 정상입니다.", bad:"바이패스·일반 환기 모드로 되어 있다", onBad:{bypass:4}},
+      {stage:2, title:"급기·배기 바람이 둘 다 나오는지", how:"실내로 들어오는 바람(급기)과 밖으로 나가는 바람(배기) 양쪽에 손을 대 봅니다.", why:"열교환기는 나가는 공기의 열을 들어오는 공기에 옮깁니다. 한쪽 바람이 멈추면 옮길 열이나 받을 공기가 없어 열회수가 안 됩니다.", bad:"한쪽 바람이 없거나 아주 약하다", onBad:{fanOne:4}},
+      ST_FILTER,
+      {stage:2, title:"열교환 소자 오염 확인 (전원 차단 후)", how:"필터 뒤 벌집·주름 모양 열교환 소자 표면에 먼지가 덮였는지 봅니다.", why:"소자 표면이 먼지로 덮이면 열이 잘 전달되지 않고 바람도 줄어듭니다.", bad:"먼지가 덮였다", onBad:{element:4}},
+      {stage:3, title:"겨울철 성에·얼음 확인", how:"아주 추운 날이라면 소자나 배기 쪽에 성에·얼음이 붙었는지 봅니다.", why:"나가는 따뜻한 공기 속 수증기가 차가운 소자에서 얼어붙으면 공기 길이 막힙니다(결빙). 그래서 많은 제품에 결빙 방지 운전이 있습니다.", bad:"성에·얼음이 있다", onBad:{frost:4}}
+    ]
+  },
+  tempHum: {
+    name:"온도·습도가 기준을 벗어남", icon:"🌡️",
+    keywords:["습도","온도","항온","항습","건조","눅눅","결로","기준"],
+    safety:["냉·온수 배관과 가습기 스팀 배관은 뜨거울 수 있습니다. 맨손으로 잡지 않습니다."],
+    steps:[
+      {stage:1, title:"설정값·제어 모드 확인", how:"조작반의 온도·습도 설정값이 평소와 같은지, 자동 운전 중인지 봅니다.", why:"설정값이 바뀌거나 수동 운전으로 남아 있으면 장비가 정상이어도 기준을 벗어납니다.", bad:"설정이 바뀌었거나 수동 운전이다", onBad:{setting:4}},
+      {stage:1, title:"열원 설비 운전 여부 확인", how:"칠러·보일러가 돌고 있는지, 같은 열원을 쓰는 다른 공조기도 이상한지 확인합니다.", why:"정밀공조도 열원 설비가 보내 준 냉·온수로 온도를 맞춥니다.", bad:"열원 정지이거나 다른 공조기도 같다", onBad:{heatSrc:4}},
+      {stage:3, title:"사람·장비·문 열림이 늘었는지", how:"문을 오래 열어 두었거나, 사람이 많아졌거나, 열을 내는 장비가 새로 들어왔는지 확인합니다.", why:"사람·장비가 내는 열과 수분(부하)이 늘면 같은 공조기로는 온도·습도를 맞추기 어렵습니다.", bad:"늘었다", onBad:{load:3}},
+      {stage:2, title:"가습기 동작 확인 (습도가 낮을 때)", how:"가습기 급수 밸브가 열려 있고 운전 표시등이 켜져 있는지 봅니다.", why:"겨울에는 바깥 공기가 건조해 가습기가 수분을 보태야 습도를 지킬 수 있습니다(습공기선도).", bad:"급수가 없거나 표시등이 꺼져 있다", onBad:{humid:4}},
+      {stage:3, title:"센서 주변 확인", how:"온습도 센서 바로 옆에 열 나는 장비, 바람이 직접 닿는 곳, 햇빛이 있는지 봅니다.", why:"센서 주변만 덥거나 추우면 방 전체와 다른 값을 읽어 공조기가 잘못 제어합니다.", bad:"그런 것이 있다", onBad:{sensor:3}},
+      ST_LOWAIR
+    ]
+  },
+  pressure: {
+    name:"실압(차압)·청정도 이상", icon:"📉",
+    keywords:["차압","실압","압력","청정","파티클","먼지","양압"],
+    safety:["천장 <b>HEPA 필터</b>는 손대지 않습니다. 손상되면 클린룸 전체가 오염될 수 있습니다."],
+    steps:[
+      {stage:1, title:"출입문·패스박스 열림 확인", how:"출입문이 열린 채 고정되었거나, 패스박스(물건 넣는 작은 문) 양쪽이 함께 열려 있는지 봅니다.", why:"클린룸은 바깥보다 압력을 조금 높게 유지해(양압) 먼지가 들어오지 못하게 합니다. 문이 열리면 압력이 빠집니다.", bad:"열려 있다", onBad:{door:4}},
+      {stage:2, title:"차압계 바늘 확인", how:"벽의 차압계(압력 차이를 보여 주는 계기) 바늘이 평소 범위 안인지 봅니다.", why:"차압계가 범위를 벗어나면 공기 균형이 깨진 것입니다. 기준값은 현장 설계값을 따릅니다(확인 필요).", bad:"범위를 벗어났다", onBad:{balance:3}},
+      {stage:2, title:"공조기 앞 필터 확인 (전원 차단 후)", how:"공조기의 프리필터(앞 필터)가 먼지로 덮였는지 봅니다. 천장 HEPA 필터는 보기만 합니다.", why:"필터가 막히면 들어오는 바람이 줄어 실압이 떨어지고 청정도도 나빠집니다.", bad:"먼지가 많이 쌓였다", onBad:{filter:2, hepa:2}},
+      {stage:2, title:"리턴·배기 그릴 막힘 확인", how:"벽 아래쪽 리턴 그릴이나 배기구 앞에 물건이 막고 있지 않은지 봅니다.", why:"공기가 돌아오는 길이 막히면 공기 흐름과 압력 균형이 함께 깨집니다.", bad:"막혀 있다", onBad:{blocked:3}},
+      ST_LOWAIR
+    ]
+  },
+  noise: {
+    name:"소음·진동", icon:"🔊",
+    keywords:["소리","소음","진동","덜컹","떨","끽","윙","쿵","딱딱","흔들","시끄"],
+    safety:["금속이 긁히는 소리, '쾅' 소리, 심한 흔들림이 있으면 <b>점검보다 운전 정지가 먼저</b>입니다."],
+    steps:[
+      {stage:1, title:"위험한 소리·흔들림 여부", how:"금속 긁히는 소리, 쾅 하는 충격음, 눈에 보일 만큼 심한 흔들림이 있는지 확인합니다.", why:"베어링 파손이나 팬 이탈 직전일 수 있어, 계속 돌리면 큰 고장이나 사고로 이어집니다.", bad:"그런 소리·흔들림이 있다", onBad:{bearing:5}, stop:"위험한 소리·진동이 있습니다. 지금 바로 운전을 멈추고 전원을 차단한 뒤 A/S를 요청하세요. 남은 점검은 하지 않습니다."},
+      {stage:2, title:"패널·점검문·덮개 풀림 확인 (운전 정지 후)", how:"케이싱 패널, 점검문, 덮개·보호망 나사가 풀려 덜렁거리지 않는지 봅니다.", why:"풀린 부품은 팬 진동에 같이 떨면서 '덜덜' 소리를 냅니다.", bad:"풀린 곳이 있다", onBad:{loose:3}},
+      ST_BLADE,
+      {stage:2, title:"벨트 상태 확인 (전원 차단·잠금 후 눈으로만)", how:"벨트가 처졌거나 갈라졌는지, 벨트 가루가 많은지 봅니다.", why:"벨트가 미끄러질 때 '끼익' 하는 높은 소리가 납니다.", bad:"처짐·마모가 보인다", onBad:{belt:4}, pro:true, only:["ahu","clean","axial","unknown"]},
+      {stage:2, title:"방진장치 확인", how:"장비 아래 방진 스프링·고무가 찌그러지거나 기울었거나 빠졌는지 봅니다.", why:"방진장치는 진동이 건물로 전달되지 않게 막는 장치입니다. 손상되면 진동과 소음이 커집니다.", bad:"손상·기울어짐이 있다", onBad:{isolator:3}, only:["ahu","erv","clean","axial","unknown"]},
+      {stage:3, title:"소리가 점점 커지는지 확인", how:"며칠 사이에 소리가 점점 커지거나 더 자주 나는지 떠올려 봅니다. 주변 사람에게 물어봐도 좋습니다.", why:"베어링(회전축을 받치는 부품)이 닳기 시작하면 소리와 떨림이 점점 커집니다. 커지는 중이라면 고장 나기 전에 미리 고칠 수 있습니다.", bad:"점점 커지거나 잦아지고 있다", onBad:{bearing:4}}
+    ]
+  },
+  leak: {
+    name:"물이 샘", icon:"💧",
+    keywords:["물","샘","새","누수","떨어","젖","흥건","고여","넘쳐"],
+    safety:["물이 있는 곳에서는 <b>젖은 손으로 조작반·스위치를 만지지 않습니다</b>.","바닥이 미끄러우니 주의합니다."],
+    steps:[
+      {stage:1, title:"전기부품 쪽으로 물이 가는지", how:"물이 조작반, 모터, 전선 쪽으로 흐르거나 튀고 있는지 봅니다.", why:"전기부품에 물이 닿으면 감전·합선 위험이 있습니다.", bad:"전기부품 쪽으로 간다", onBad:{elecWater:5}, stop:"전기부품 쪽으로 물이 갑니다. 젖은 손을 피하고, 안전한 위치의 차단기로 전원을 내린 뒤 바로 A/S를 요청하세요."},
+      {stage:2, title:"드레인판 확인 (전원 차단 후)", how:"코일·소자 아래 물받이(드레인판)에 물이 가득 고였거나 이물질·슬라임(미끈한 오염)이 있는지 봅니다.", why:"공기 속 수증기가 차가운 면에서 이슬(응축수)이 됩니다. 이 물이 못 빠지면 넘칩니다.", bad:"물이 가득하거나 오염되어 있다", onBad:{drainPan:3, trap:2}},
+      {stage:2, title:"드레인 배관·트랩 확인", how:"배수관 끝에서 물이 잘 나오는지, U자 모양 트랩이 막히거나 말라 있지 않은지 봅니다.", why:"장비 안은 바깥보다 압력이 낮아서, 트랩에 물(봉수)이 없으면 물이 밖으로 빠지지 못하고 역류합니다.", bad:"막혔거나 물이 안 빠진다", onBad:{trap:4}},
+      {stage:2, title:"배관·밸브 연결부 확인", how:"냉·온수 배관 이음부, 밸브 주변에서 물방울이 맺혀 떨어지는지 봅니다.", why:"연결부 패킹이 낡으면 물이 새며, 그냥 두면 양이 늘어납니다.", bad:"물방울이 떨어진다", onBad:{pipeLeak:4}, only:["ahu","clean","unknown"]},
+      {stage:2, title:"케이싱·덕트 바깥 이슬 확인", how:"장비 바깥면이나 덕트 표면에 물방울이 맺혀 있는지 봅니다.", why:"단열이 손상되면 차가운 표면이 주변 공기의 이슬점보다 낮아져 이슬이 맺힙니다(결로).", bad:"바깥면에 이슬이 맺혔다", onBad:{sweat:3}}
+    ]
+  },
+  smell: {
+    name:"냄새", icon:"😷",
+    keywords:["냄새","악취","곰팡","쉰","비린"],
+    safety:["<b>타는 냄새·전기 냄새</b>가 나면 점검보다 운전 정지가 먼저입니다."],
+    steps:[
+      {stage:1, fire:true, title:"타는 냄새·연기·스파크 여부", how:"고무·플라스틱이 타는 듯한 냄새, 매캐한 전기 냄새, 연기, 조작반·모터 쪽에서 튀는 불꽃(스파크)이 있는지 멀리서 확인합니다.", why:"모터나 전선이 과열되거나 합선되고 있을 수 있어 화재로 이어질 수 있습니다.", bad:"타는 냄새·연기·스파크가 있다", onBad:{burn:5}, stop:"화재 위험 신호가 있습니다. 점검을 멈추고 아래 순서대로 대피·신고하세요."},
+      {stage:3, title:"모터 주변 열기 확인 (만지지 않음)", how:"모터 가까이 손바닥을 대어(직접 만지지 않고) 평소보다 뜨거운 열기가 느껴지는지 봅니다.", why:"모터가 무리하거나 베어링이 마찰하면 열이 나고, 그 열에 먼지·도료가 데워져 냄새가 납니다.", bad:"열기가 심하다", onBad:{motorHot:4}, only:["circ","axial"]},
+      {...ST_BLADE, title:"팬 날개·주변 이물질 확인 (전원 차단·날개 정지 후)", bad:"먼지·이물질이 많다"},
+      {stage:2, title:"드레인판 물고임 확인 (전원 차단 후)", how:"드레인판에 물이 고여 있거나 미끈한 오염·곰팡이가 보이는지 봅니다.", why:"고인 물에서 곰팡이·세균이 자라 쉰 냄새가 바람을 타고 나옵니다.", bad:"물고임·곰팡이가 있다", onBad:{mold:4}, only:["ahu","erv","clean","unknown"]},
+      {stage:2, title:"필터 상태 확인", how:"필터가 심하게 더럽거나 젖어 있는지 봅니다.", why:"젖은 필터는 곰팡이가 자라기 쉬워 냄새의 원인이 됩니다.", bad:"더럽거나 젖어 있다", onBad:{wetFilter:3}, only:["ahu","erv","clean","unknown"]},
+      {stage:2, title:"외기 도입구 주변 확인", how:"바깥 공기를 빨아들이는 곳 주변에 배기구, 쓰레기장, 주차장 출입구 같은 냄새 원인이 있는지 봅니다.", why:"바깥 공기를 들여오는 장비는 주변 냄새가 그대로 실내로 들어올 수 있습니다. 열교환기는 나가는 공기 냄새가 조금 섞여 들어올 수도 있습니다.", bad:"근처에 냄새 원인이 있다", onBad:{outdoor:3}, only:["ahu","erv","unknown"]},
+      {stage:2, title:"코일 오염 확인", how:"코일 표면에 먼지가 덮이거나 얼룩이 있는지 봅니다.", why:"젖은 코일에 먼지가 붙으면 미생물이 자라 냄새가 납니다.", bad:"오염이 보인다", onBad:{coilDirty:3}, only:["ahu","unknown"]}
+    ]
+  },
+  stop: {
+    name:"운전이 안 되거나 자꾸 멈춤", icon:"⏻",
+    keywords:["안 켜","켜지지","멈","정지","꺼","차단기","작동","안 돌","안돌","꺼져","트립","경보","알람"],
+    safety:["<b>차단기가 내려가 있으면 다시 올리지 않습니다</b>. 누전·과전류가 원인이면 위험합니다.","보호장치 경보를 <b>반복해서 리셋하지 않습니다</b>. 원인을 모른 채 다시 돌리면 2차 고장이 납니다."],
+    steps:[
+      {stage:1, title:"소방 수신반 표시 확인 (제연송풍기)", how:"방재실 수신반(화재 감지 제어반)에 이 송풍기 관련 '고장'·'이상' 표시가 있는지 소방안전관리자와 확인합니다.", why:"제연송풍기는 평소에 멈춰 있다가 화재 신호가 오면 도는 경우가 많습니다. 그래서 '안 도는 것'이 고장이 아닐 수 있고, 수신반이 실제 상태를 알려 줍니다.", bad:"고장·이상 표시가 있다", onBad:{fireCtrl:4}, only:["axial"]},
+      {stage:1, title:"전원 표시·차단기 확인", how:"조작반 전원 표시등이 켜져 있는지, 분전반 해당 차단기가 내려가 있지 않은지 봅니다. (올리지 말고 보기만 합니다) 분전반에서 스파크·타는 냄새가 나면 만지지 말고 맨 위 119 버튼을 누르세요.", why:"차단기는 누전이나 과전류가 생기면 전기를 끊어 사고를 막는 장치입니다.", bad:"차단기가 내려가 있다", onBad:{breaker:5}, stop:"차단기가 내려가 있습니다. 다시 올리지 말고 그대로 둔 채 A/S를 요청하세요."},
+      {stage:1, title:"비상정지 버튼·점검문 스위치 확인", how:"비상정지 버튼이 눌려 있거나, 점검문이 열려 안전 스위치가 동작했는지 봅니다.", why:"비상정지와 점검문 스위치는 사람을 보호하려고 운전을 막는 장치입니다.", bad:"눌려 있거나 문이 열려 있다", onBad:{estop:4}},
+      {stage:1, title:"운전 스케줄·원격 정지 확인", how:"타이머·요일 스케줄, 중앙감시(원격) 정지 신호가 들어와 있지 않은지 확인합니다.", why:"고장이 아니라 설정된 시간이나 원격 명령으로 멈춘 것일 수 있습니다.", bad:"스케줄·원격 정지가 걸려 있다", onBad:{remote:3, setting:2}},
+      {stage:3, title:"경보 표시 확인", how:"조작반에 경보 문구나 번호가 떠 있는지 보고, 그대로 적어 둡니다(A/S 요청문에 적습니다).", why:"경보는 어떤 보호장치가 동작했는지 알려 주는 단서입니다. 번호의 뜻은 ㈜서번 알람 코드표로 확인합니다(확인 필요).", bad:"경보가 떠 있다", onBad:{protect:4}},
+      {stage:3, title:"멈추는 모양 확인", how:"켜자마자 멈추는지, 한참 잘 돌다가 멈추는지, 매일 같은 시간에 멈추는지 떠올려 봅니다.", why:"켜자마자 멈추면 전기·보호장치 문제, 한참 돌다가 멈추면 모터가 무리해서 뜨거워진 것(과부하), 같은 시간이면 예약 설정일 가능성이 큽니다.", bad:"켜자마자 또는 한참 돌다가 멈춘다", onBad:{overload:3, protect:2}}
+    ]
+  }
+};
+
+const SINCE = [
+  {label:"오늘", from:0, to:0},
+  {label:"어제", from:1, to:1},
+  {label:"2~3일 전", from:2, to:3},
+  {label:"4~7일 전", from:4, to:7},
+  {label:"1주 넘음", from:8, to:null},
+  {label:"모름", from:null, to:null}
+];
+
+/* ㈜서번 A/S 접수 주소 (팀 제공, 2026-11-26) */
+const AS_URL = "https://www.seobun.co.kr/service/#service-request";
+const STAGE_NAME = {1:"① 안전·기본 확인", 2:"② 눈으로 보는 점검", 3:"③ 느낌·상황 확인"};
+const ANS_LABEL = {ok:"정상", bad:"이상", unk:"확인 못함"};
+const FIRE_WORDS = /(타는|탄 ?냄새|연기|스파크|불꽃|불이 ?(났|붙|튀)|매캐|그을)/;
+
+/* =========================================================
+   2) 대화 도우미
+   ========================================================= */
+const $ = (id)=>document.getElementById(id);
+const chat = $("chat");
+const esc = (s)=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad = (n)=>String(n).padStart(2,"0");
+const nowHM = ()=>{ const d=new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+
+let state;
+let hist = [];   // 지나온 질문 기록 (이전 단계로 돌아가기용)
+function resetState(){
+  state = {stage:"safety", prod:null, sym:null, since:"", safetyAt:"", steps:[], answers:[], stopped:null, active:null};
+  hist = [];
+}
+/* 질문을 띄우기 직전 상태를 저장해 두었다가, '이전 단계로'를 누르면 그 질문부터 다시 묻습니다 */
+function enter(name, arg){
+  const {active, ...rest} = state;
+  hist.push({name, arg, idx: chat.children.length, snap: JSON.parse(JSON.stringify(rest))});
+}
+const ASK = {
+  safety: ()=>askSafety(), product: ()=>askProduct(), symptom: ()=>askSymptom(),
+  since: ()=>askSince(), extra: ()=>askExtraSafety(), step: (i)=>askStep(i)
+};
+function goBack(){
+  const asking = !["done","stopped"].includes(state.stage);
+  if(asking) hist.pop();                 // 지금 떠 있는 질문은 버림
+  const target = hist.pop();             // 바로 앞 질문
+  if(!target){ start(); return; }
+  while(chat.children.length > target.idx) chat.lastChild.remove();
+  state = {...target.snap, active:null};
+  ASK[target.name](target.arg);
+}
+const BACK_BTN = `<button class="btn btn-back" type="button" data-back>← 이전 단계로</button>`;
+
+function bubble(who, html, wide){
+  const row = document.createElement("div");
+  row.className = "row " + who;
+  row.innerHTML = who==="bot"
+    ? `<div class="av" aria-hidden="true">🧭</div><div class="bub${wide?" wide":""}">${html}</div>`
+    : `<div class="bub">${html}</div>`;
+  chat.appendChild(row);
+  requestAnimationFrame(()=>row.scrollIntoView({behavior:"smooth", block: who==="bot" ? "start" : "end"}));
+  return row.querySelector(".bub");
+}
+const bot = (html, wide)=>bubble("bot", html, wide);
+const me = (text)=>bubble("me", esc(text));
+function lock(el){
+  if(!el) return;
+  el.querySelectorAll("button,input").forEach(b=>b.disabled=true);
+  el.classList.add("locked");
+}
+function lockAll(){ chat.querySelectorAll(".bub:not(.locked)").forEach(lock); }
+function pressed(el, attr, val){
+  el.querySelectorAll(`[${attr}]`).forEach(b=>b.setAttribute("aria-pressed", b.getAttribute(attr)===val ? "true":"false"));
+}
+
+/* 체크리스트 말풍선 (모두 체크해야 버튼이 열림) */
+function checklist(title, hint, items, btnText, onDone, withFire){
+  const b = bot(`${withFire?`<button class="btn btn-fire" data-fire type="button">🔥 타는 냄새·연기·스파크가 있어요 (바로 누르세요)</button>`:""}
+    <h3>${title}</h3><p class="hint">${hint}</p>
+    <button class="btn btn-all" data-all type="button" aria-pressed="false">☑️ 전체 체크</button>
+    <div>${items.map((t,i)=>`<label class="ck"><input type="checkbox" data-i="${i}"><span>${t}</span></label>`).join("")}</div>
+    <div class="ck-count">0 / ${items.length} 확인</div>
+    <button class="btn btn-primary" data-go type="button" disabled>${btnText}</button>
+    ${hist.length>1?BACK_BTN:""}`, true);
+  const boxes = [...b.querySelectorAll("input[type=checkbox]")];
+  const go = b.querySelector("[data-go]");
+  const all = b.querySelector("[data-all]");
+  const refresh = ()=>{
+    boxes.forEach(x=>x.closest(".ck").classList.toggle("on", x.checked));
+    const n = boxes.filter(y=>y.checked).length;
+    b.querySelector(".ck-count").textContent = `${n} / ${items.length} 확인`;
+    go.disabled = n!==items.length;
+    all.setAttribute("aria-pressed", n===items.length ? "true":"false");
+    all.textContent = n===items.length ? "☐ 전체 해제" : "☑️ 전체 체크";
+  };
+  boxes.forEach(x=>x.addEventListener("change", refresh));
+  all.onclick = ()=>{
+    const on = !boxes.every(x=>x.checked);
+    boxes.forEach(x=>x.checked = on);
+    refresh();
+  };
+  go.onclick = ()=>{ lock(b); onDone(items.length); };
+  const f = b.querySelector("[data-fire]");
+  if(f) f.onclick = ()=>{ lock(b); me("🔥 타는 냄새·연기·스파크가 있어요"); fireStop("타는 냄새·연기·스파크가 있다고 알려 주셨습니다."); };
+  state.active = b;
+  return b;
+}
+
+function fireBox(reason){
+  return `<div class="fire" role="alert">
+    <h3>🔥 화재 위험 — 바로 119에 신고하세요</h3>
+    <p style="margin:0">${reason}</p>
+    <ol>
+      <li>점검을 멈추고 주변 사람에게 알린 뒤 <b>안전한 곳으로 피합니다</b>.</li>
+      <li>불꽃·연기가 없고 가까이 가도 안전할 때만, 떨어진 분전반에서 <b>전원을 차단</b>합니다.</li>
+      <li><b>119</b>에 "공조기(기계실)에서 타는 냄새·스파크"라고 장소와 함께 신고합니다.</li>
+      <li>물을 뿌리지 않습니다(감전 위험). 신고 후 ㈜서번에도 알립니다.</li>
+    </ol>
+    <a class="btn btn-119" href="tel:119">📞 119 바로 신고</a>
+    <p class="small">버튼으로 전화가 걸리지 않으면 휴대폰에서 직접 <b>119</b>를 누르세요.</p>
+  </div>`;
+}
+function fireStop(reason){
+  lockAll();
+  state.stage = "stopped";
+  bot(fireBox(reason), true);
+  restartBubble();
+}
+function restartBubble(){
+  const b = bot(`<div class="row-btns" style="margin:0"><button class="btn btn-ghost" type="button" data-r>↺ 처음부터 다시</button></div>${BACK_BTN.replace("이전 단계로","잘못 눌렀어요 — 이전 단계로")}`);
+  b.querySelector("[data-r]").onclick = start;
+}
+
+/* =========================================================
+   3) 대화 흐름: 안전 → 제품 → 증상 → 시작 시점 → 추가 주의 → 단계 점검 → 결과
+   ========================================================= */
+function start(){
+  resetState();
+  chat.innerHTML = "";
+  $("msg").value = "";
+  bot(`안녕하세요. ㈜서번 공조 설비 <b>점검길잡이</b>입니다. 🙂<br>
+    <b>① 안전 확인 → ② 제품 선택 → ③ 고장 증상 선택 → ④ 단계별 점검</b> 순서로 여쭙고, 마지막에 A/S 요청문까지 만들어 드립니다.`);
+  askSafety();
+}
+
+function askSafety(){
+  enter("safety");
+  state.stage = "safety";
+  checklist("① 먼저 안전부터 확인하겠습니다",
+    "아래 항목을 하나씩 읽고 체크해 주세요. 모두 체크해야 다음으로 넘어갑니다.",
+    SAFETY_START, "모두 확인했습니다 → 다음",
+    (n)=>{ state.safetyAt = nowHM(); me(`✅ 안전 확인 ${n}개 모두 체크했습니다`); askProduct(); }, true);
+}
+
+function askProduct(){
+  enter("product");
+  state.stage = "product";
+  const b = bot(`<h3>② 어떤 제품인가요?</h3><p class="hint">장비 명판(이름표)이나 도면에 적힌 제품을 골라 주세요.</p>
+    <div class="grid">${Object.entries(PRODUCTS).map(([k,p])=>
+      `<button type="button" class="opt" data-p="${k}" aria-pressed="false"><span class="ic" aria-hidden="true">${p.icon}</span><b>${p.name}</b><small>${p.desc}</small></button>`).join("")}</div>${BACK_BTN}`, true);
+  b.querySelectorAll("[data-p]").forEach(x=>x.onclick=()=>chooseProduct(x.dataset.p));
+  state.active = b;
+}
+function chooseProduct(k, typed){
+  state.prod = k;
+  pressed(state.active, "data-p", k);
+  lock(state.active);
+  if(!typed) me(`${PRODUCTS[k].icon} ${PRODUCTS[k].name}`);
+  askSymptom();
+}
+
+function askSymptom(){
+  enter("symptom");
+  state.stage = "symptom";
+  const p = PRODUCTS[state.prod];
+  const b = bot(`<h3>③ ${p.name === "잘 모르겠어요" ? "공조기" : p.name}에 어떤 증상이 있나요?</h3>
+    <p class="hint">가장 가까운 증상 하나를 눌러 주세요. 아래 입력창에 말로 적어도 됩니다.</p>
+    <div class="grid">${p.symptoms.map(k=>{ const s=SYMPTOMS[k];
+      return `<button type="button" class="opt" data-s="${k}" aria-pressed="false"><span class="ic" aria-hidden="true">${s.icon}</span><b>${s.name}</b></button>`; }).join("")}</div>${BACK_BTN}`, true);
+  b.querySelectorAll("[data-s]").forEach(x=>x.onclick=()=>chooseSymptom(x.dataset.s));
+  state.active = b;
+}
+function chooseSymptom(k, typed){
+  state.sym = k;
+  pressed(state.active, "data-s", k);
+  lock(state.active);
+  if(!typed) me(`${SYMPTOMS[k].icon} ${SYMPTOMS[k].name}`);
+  askSince();
+}
+
+function askSince(){
+  enter("since");
+  state.stage = "since";
+  const b = bot(`<h3>언제부터 그랬나요?</h3><p class="hint">A/S 요청문에 적어 드립니다.</p>
+    <div class="chips">${SINCE.map(o=>`<button type="button" class="chip" data-t="${o.label}" aria-pressed="false">${o.label}</button>`).join("")}</div>${BACK_BTN}`, true);
+  b.querySelectorAll("[data-t]").forEach(x=>x.onclick=()=>{
+    state.since = x.dataset.t;
+    pressed(b, "data-t", state.since);
+    lock(b);
+    me(state.since);
+    askExtraSafety();
+  });
+  state.active = b;
+}
+
+function askExtraSafety(){
+  const items = [...(PRODUCTS[state.prod].safety||[]), ...SYMPTOMS[state.sym].safety];
+  if(!items.length){ startSteps(); return; }
+  enter("extra");
+  state.stage = "extra";
+  checklist("⚠️ 이 제품·증상에서 더 주의할 점", "점검 전에 한 번 더 체크해 주세요.",
+    items, "확인했습니다 → 점검 시작",
+    (n)=>{ me(`✅ 추가 주의사항 ${n}개 확인했습니다`); startSteps(); });
+}
+
+function startSteps(){
+  state.stage = "step";
+  state.steps = SYMPTOMS[state.sym].steps.filter(st=>!st.only || st.only.includes(state.prod));
+  state.answers = []; state.stopped = null;
+  const s = SYMPTOMS[state.sym];
+  bot(`④ <b>${s.icon} ${s.name}</b> 점검을 <b>${state.steps.length}단계</b>로 안내하겠습니다.<br>각 단계를 확인하신 뒤 <b>정상 / 이상 / 확인 못함</b> 중 하나를 눌러 주세요.`);
+  askStep(0);
+}
+
+function askStep(i){
+  enter("step", i);
+  const st = state.steps[i], n = state.steps.length;
+  const b = bot(`<div class="step-no">단계 ${i+1} / ${n}</div>
+    <div class="progress" aria-hidden="true"><div style="width:${(i)/n*100}%"></div></div>
+    <div class="step-head"><span class="stage s${st.stage}">${STAGE_NAME[st.stage]}</span>${st.pro?'<span class="pro">자격자 전용 작업 포함 — 눈으로만</span>':''}</div>
+    <h3>${st.title}</h3>
+    <dl>
+      <dt>할 일 · 확인 방법</dt><dd>${st.how}</dd>
+      <dt>왜 보나요? (근거)</dt><dd>${st.why}</dd>
+      <dt>'이상'으로 고르는 경우</dt><dd>${st.bad}</dd>
+    </dl>
+    <div class="answers">
+      <button type="button" class="ans ok" data-a="ok" aria-pressed="false">정상</button>
+      <button type="button" class="ans bad" data-a="bad" aria-pressed="false">이상</button>
+      <button type="button" class="ans unk" data-a="unk" aria-pressed="false">확인 못함</button>
+    </div>${BACK_BTN}`, true);
+  b.querySelectorAll("[data-a]").forEach(x=>x.onclick=()=>{
+    const a = x.dataset.a;
+    pressed(b, "data-a", a);
+    lock(b);
+    me(a==="bad" ? `이상 — ${st.bad}` : ANS_LABEL[a]);
+    state.answers.push(a);
+    if(a==="bad" && st.stop){ state.stopped = i; showFinal(); return; }
+    if(i+1 < n) askStep(i+1); else showFinal();
+  });
+  state.active = b;
+}
+
+/* =========================================================
+   4) 결과: 원인 후보 · 판단 · A/S 요청문
+   ========================================================= */
+function analyze(){
+  const score = {}, evidence = {};
+  state.answers.forEach((a,i)=>{
+    if(a!=="bad") return;
+    const st = state.steps[i];
+    for(const [c,w] of Object.entries(st.onBad)){
+      score[c] = (score[c]||0)+w;
+      (evidence[c] = evidence[c]||[]).push(`${i+1}단계 '${st.title}' → ${st.bad}`);
+    }
+  });
+  return Object.keys(score).sort((a,b)=>score[b]-score[a]).slice(0,3)
+    .map(k=>({key:k, ...CAUSES[k], evidence:evidence[k]}));
+}
+
+function showFinal(){
+  state.stage = "done";
+  const causes = analyze();
+  const stopStep = state.stopped!==null ? state.steps[state.stopped] : null;
+  const v = stopStep || causes.some(c=>c.who==="call") ? "call" : causes.length ? "self" : "none";
+  const unk = state.answers.filter(a=>a==="unk").length;
+
+  if(stopStep){
+    bot(stopStep.fire ? fireBox(stopStep.stop)
+      : `<div class="stopbox"><h3 style="color:#fff">⛔ 점검 중단</h3><p style="margin:0">${stopStep.stop}</p></div>`, true);
+  }
+
+  const vText = {
+    call:["call","📞 A/S 요청을 권장합니다","직접 고치기 어려운 원인이 있습니다. 아래 요청문을 복사해 ㈜서번에 보내 주세요."],
+    self:["self","🛠️ 직접 조치 후 다시 확인해 보세요","현장에서 할 수 있는 조치가 있습니다. 조치 후에도 증상이 계속되면 A/S를 요청하세요."],
+    none:["none","🔍 점검 항목에서 이상을 찾지 못했습니다","증상이 계속된다면 다른 원인일 수 있으니 A/S를 요청하세요."]
+  }[v];
+  const whoLabel = {self:"직접 조치 가능", call:"A/S 필요", check:"담당자 확인"};
+  bot(`<div class="verdict ${vText[0]}"><h3>${vText[1]}</h3><p style="margin:0">${vText[2]}${unk?` 확인하지 못한 단계가 ${unk}개 있습니다.`:""}</p></div>
+    <h3>원인 후보 <span class="hint">(가능성 높은 순 · 확정 진단 아님)</span></h3>
+    ${causes.length ? causes.map((c,i)=>`<div class="cause"><b>${i+1}. ${c.name}</b><span class="who ${c.who}">${whoLabel[c.who]}</span>
+      <div class="why">근거: ${c.evidence.join(" / ")}</div><div>조치: ${c.fix}</div></div>`).join("")
+      : `<p class="hint">'이상'으로 답한 단계가 없어 원인 후보를 만들지 못했습니다.</p>`}`, true);
+
+  bot(`<h3>직접 조치 vs A/S 호출 기준</h3>
+    <div class="cols">
+      <div class="colbox self"><b>✅ 여기까지는 직접 가능</b><ul>
+        <li>조작반 설정·스케줄을 원래대로 되돌리기</li><li>급기구·흡입구 앞 장애물 치우기</li>
+        <li>전원 차단 후 필터 청소·교체 (설명서 절차)</li><li>드레인판 고인 물·이물질 치우기</li><li>풀린 패널 나사 조이기 (운전 정지 후)</li></ul></div>
+      <div class="colbox call"><b>📞 이 경우는 바로 A/S 요청</b><ul>
+        <li>타는 냄새, 금속 긁히는 소리, 심한 진동</li><li>차단기가 내려감 / 같은 경보가 반복됨</li>
+        <li>전기부품 쪽 누수</li><li>벨트·베어링·모터·밸브·날개 이상</li><li>배관 누수, 코일·HEPA 작업, 냉매·전기 작업</li></ul></div>
+    </div>`, true);
+
+  const b = bot(`<h3>결과 요약 · A/S 요청문</h3>
+    <p class="hint">빈칸(설치 장소, 모델명, 경보 표시, 이름·연락처)을 채운 뒤 아래 파란 버튼을 눌러 주세요.</p>
+    <textarea aria-label="A/S 요청문" data-req></textarea>
+    <ol class="as-steps">
+      <li><b>복사</b> — 파란 버튼을 누르면 요청문이 복사됩니다.</li>
+      <li><b>이동</b> — 같은 버튼으로 ㈜서번 홈페이지의 A/S 접수 화면이 새 창에 열립니다.</li>
+      <li><b>붙여넣기</b> — 접수 칸에 붙여 넣고(PC: Ctrl+V, 휴대폰: 길게 눌러 '붙여넣기') 보내세요.</li>
+    </ol>
+    <a class="btn btn-primary btn-as" data-as href="${AS_URL}" target="_blank" rel="noopener">📋 복사하고 ㈜서번 A/S 접수로 이동 →</a>
+    <div class="as-done" data-done hidden>✅ 복사했습니다. 새 창의 A/S 접수 칸에 붙여 넣어 주세요. 창이 안 열렸다면 <a href="${AS_URL}" target="_blank" rel="noopener">여기</a>를 눌러 주세요.</div>
+    <div class="row-btns">
+      <a class="btn btn-ghost" data-call href="tel:0518317676">📞 ㈜서번 전화 051-831-7676</a>
+      <button class="btn btn-ghost" type="button" data-r>↺ 처음부터 다시</button>
+    </div>
+    <button class="btn btn-back" type="button" data-back>← 마지막 단계 다시 답하기</button>`, true);
+  const ta = b.querySelector("[data-req]");
+  ta.value = buildRequest(causes, v);
+  // 링크 기본 동작(새 창 열기)은 그대로 두고, 누르는 순간 복사만 함께 합니다
+  b.querySelector("[data-as]").addEventListener("click", ()=>{
+    copyText(ta);
+    b.querySelector("[data-done]").hidden = false;
+  });
+  b.querySelector("[data-r]").onclick = start;
+  state.active = null;
+}
+
+function sinceText(){
+  const o = SINCE.find(x=>x.label===state.since);
+  if(!o) return "(미입력)";
+  if(o.from===null) return "모름";
+  const day=(n)=>{ const d=new Date(); d.setDate(d.getDate()-n); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+  if(o.to===null) return `${o.label} (${day(o.from)} 이전)`;
+  if(o.from===o.to) return `${o.label} (${day(o.from)})`;
+  return `${o.label} (${day(o.to)} ~ ${day(o.from)} 사이)`;
+}
+
+function buildRequest(causes, v){
+  const p = PRODUCTS[state.prod], s = SYMPTOMS[state.sym];
+  const d = new Date();
+  const when = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const L = [];
+  L.push("[㈜서번 공조 설비 A/S 요청]", "");
+  L.push(`■ 요청 일시: ${when}`);
+  L.push("■ 요청자(회사·이름): ");
+  L.push("■ 연락처: ");
+  L.push("■ 설치 장소: ");
+  L.push(`■ 제품: ${state.prod==="unknown" ? "확인 못함(공기조화기 기준으로 점검)" : p.name}`);
+  L.push("■ 모델명(명판): ");
+  L.push("");
+  L.push(`■ 증상: ${s.name}`);
+  L.push(`■ 시작 시점: ${sinceText()}`);
+  L.push("■ 조작반 경보 표시: ");
+  L.push(`■ 안전 확인: ${state.safetyAt} 체크 완료`);
+  L.push("");
+  L.push("■ 현장 점검 결과");
+  state.steps.forEach((st,i)=>{
+    const a = state.answers[i];
+    if(a===undefined) return;
+    L.push(`  ${i+1}. ${st.title}: ${ANS_LABEL[a]}${a==="bad"?` (${st.bad})`:""}`);
+  });
+  if(state.stopped!==null){
+    L.push(`  ※ ${state.stopped+1}단계에서 위험 신호로 점검을 중단하고 운전을 정지함`);
+    if(state.steps[state.stopped].fire) L.push("  ※ 화재 위험 신호(타는 냄새·연기·스파크) — 119 신고 안내함");
+  }
+  L.push("");
+  L.push("■ 추정 원인 후보 (현장 점검 기준, 확정 아님)");
+  if(causes.length) causes.forEach((c,i)=>L.push(`  ${i+1}. ${c.name}`));
+  else L.push("  - 점검 항목에서 이상을 찾지 못함");
+  L.push("");
+  L.push("■ 현장에서 이미 한 조치: ");
+  L.push(`■ 요청 구분: ${v==="call"?"A/S 출동 요청":"원격 상담 요청(조치 후에도 증상 지속 시 출동 요청)"}`);
+  L.push("", "— 서번 점검길잡이(시제품)로 작성", "㈜서번 홈페이지: http://seobun.co.kr");
+  return L.join("\n");
+}
+
+async function copyText(ta){
+  try{ await navigator.clipboard.writeText(ta.value); toast("요청문을 복사했습니다"); }
+  catch(e){
+    ta.focus(); ta.select();
+    try{ document.execCommand("copy"); toast("요청문을 복사했습니다"); }
+    catch(_){ toast("복사가 막혀 있습니다. 글을 길게 눌러 직접 복사해 주세요"); }
+  }
+}
+function toast(msg){
+  const el=$("toast"); el.textContent=msg; el.classList.add("show");
+  setTimeout(()=>el.classList.remove("show"), 2000);
+}
+
+/* =========================================================
+   5) 말로 적기 (키워드로 버튼에 연결 — AI 연결은 다음 단계)
+   ========================================================= */
+function matchFrom(list, text){
+  let best=null, bestScore=0;
+  list.forEach(([key,kw])=>{
+    const score = kw.reduce((a,k)=>a + (text.includes(k)?1:0), 0);
+    if(score>bestScore){ best=key; bestScore=score; }
+  });
+  return best;
+}
+$("composer").addEventListener("submit", (e)=>{
+  e.preventDefault();
+  const t = $("msg").value.replace(/\s+/g," ").trim();
+  if(!t) return;
+  $("msg").value = "";
+  me(t);
+  const low = t.toLowerCase();
+
+  if(FIRE_WORDS.test(t)){ fireStop("적어 주신 내용에 화재 위험 신호(타는 냄새·연기·스파크)가 있습니다."); return; }
+
+  if(state.stage==="product"){
+    const k = matchFrom(Object.entries(PRODUCTS).map(([k,p])=>[k,p.keywords]), low);
+    if(k){ bot(`'<b>${PRODUCTS[k].name}</b>'(으)로 보고 진행하겠습니다. 다르면 ↺ 처음부터를 눌러 주세요.`); chooseProduct(k, true); }
+    else bot("어떤 제품인지 찾지 못했습니다. 위 버튼에서 골라 주세요. 모르시면 '잘 모르겠어요'를 눌러 주세요.");
+    return;
+  }
+  if(state.stage==="symptom"){
+    const list = PRODUCTS[state.prod].symptoms.map(k=>[k,SYMPTOMS[k].keywords]);
+    const k = matchFrom(list, low);
+    if(k){ bot(`적어 주신 내용은 '<b>${SYMPTOMS[k].name}</b>' 증상으로 보여 이것으로 진행하겠습니다.`); chooseSymptom(k, true); }
+    else bot("어떤 증상인지 찾지 못했습니다. 위 버튼에서 가장 가까운 증상을 눌러 주세요.");
+    return;
+  }
+  const guide = {
+    safety:"먼저 위의 안전 항목을 모두 체크해 주세요.",
+    since:"위 버튼에서 언제부터 그랬는지 골라 주세요.",
+    extra:"위의 주의사항을 체크해 주세요.",
+    step:"위 단계를 확인하신 뒤 정상 / 이상 / 확인 못함 버튼을 눌러 주세요.",
+    done:"점검이 끝났습니다. 요청문을 복사하시거나, ← 버튼으로 이전 단계로 돌아갈 수 있습니다.",
+    stopped:"안전 조치가 먼저입니다. 다시 점검하시려면 ↺ 처음부터를 눌러 주세요."
+  }[state.stage];
+  bot(guide || "위 버튼으로 답해 주세요.");
+});
+
+chat.addEventListener("click", (e)=>{
+  const b = e.target.closest("[data-back]");
+  if(b && !b.disabled) goBack();
+});
+$("restartTop").onclick = start;
+start();
+</script>
+</body>
+</html>
